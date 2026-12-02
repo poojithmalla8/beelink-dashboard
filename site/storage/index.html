@@ -14,7 +14,7 @@
 <body>
 <div class="wrap">
 <header>
-  <div class="brand"><div class="logo storage">💾</div><div><h1>Storage</h1><div class="sub">Used vs available on the mergerfs pool, its DATA/BACKUP members, the T5 SSD and the system NVMe</div></div></div>
+  <div class="brand"><div class="logo storage">💾</div><div><h1>Storage</h1><div class="sub">Used vs available on the mergerfs pool (DATA, BACKUP, T5 SSD, NVMe image) and the system disk</div></div></div>
   <div class="status">
     <span class="pill"><span id="pdot" class="dot on"></span><span id="ptxt">—</span></span>
     <span class="pill"><span id="udot" class="dot"></span><span id="utxt">—</span></span>
@@ -46,7 +46,7 @@
       <div><b id="allpct">—</b><small>percent used</small></div>
     </div>
     <div class="cores" id="allrows" style="margin-top:14px"></div>
-    <p class="note" style="margin-top:12px">All drives = storage pool (DATA + BACKUP, already combined, so the two members are not added again) + Samsung T5 SSD (/mnt/ssd) + system NVMe (/). Media, Nextcloud and torrents save to the pool only.</p>
+    <p class="note" style="margin-top:12px">All drives = storage pool (DATA + BACKUP + T5 SSD + NVMe image, counted once) + the rest of the system NVMe (/ minus the 330 GB pool image, so that space isn't counted twice). Media, Nextcloud and torrents save to the pool only.</p>
   </div>
   <div class="panel">
     <h2>Storage pool <span>/mnt/storage · where media, Nextcloud &amp; torrents save</span></h2>
@@ -66,9 +66,9 @@
     <p class="note" style="margin-top:12px" id="reservednote"></p>
   </div>
   <div class="panel">
-    <h2>Drives &amp; mounts <span>/, pool members, /mnt/ssd</span></h2>
+    <h2>Drives &amp; mounts <span>4 pool branches + system disk</span></h2>
     <div class="cores" id="drives"></div>
-    <p class="note" style="margin-top:14px">/mnt/data (DATA) and /mnt/backup (BACKUP) are combined into the /mnt/storage pool — BACKUP is a pool member, not a copy of DATA. /mnt/ssd (Samsung T5) and / (system NVMe) are separate.</p>
+    <p class="note" style="margin-top:14px">/mnt/data (DATA), /mnt/backup (BACKUP), /mnt/ssd (Samsung T5) and /mnt/nvme-pool (a fixed 330 GB image on the NVMe) form the /mnt/storage pool. BACKUP is a pool member, not a copy of DATA. / (system NVMe) keeps its remaining space for Linux; its figure includes the pool image file.</p>
   </div>
 </section>
 <section class="grid">
@@ -166,8 +166,10 @@ async function render(){
     pooltotal.textContent=fmtB(pool.total);poolused.textContent=fmtB(pool.used);poolfree.textContent=fmtB(pool.free);
     poolpct.textContent=pool.percent==null?'—':pool.percent.toFixed(1)+'%';
     const byPath={};[pool,...(s.drives||[])].forEach(x=>{if(x&&x.path)byPath[x.path]=x;});
-    allrows.innerHTML=(all.members||[]).map(m=>{const x=byPath[m.path]||{};
-      const lab=m.path==='/mnt/storage'?'Storage pool':m.path==='/mnt/ssd'?'T5 SSD':m.path==='/'?'System NVMe':m.label;
+    allrows.innerHTML=(all.members||[]).map(m=>{let x=byPath[m.path]||{};
+      const lab=m.path==='/mnt/storage'?'Storage pool':m.path==='/'?'System NVMe (rest)':m.label;
+      const img=m.path==='/'&&x.pool_image_bytes?x.pool_image_bytes:0;
+      if(img) x={...x,used:Math.max(0,x.used-img),total:Math.max(0,x.total-img)};
       return barRow(lab,x.used,x.total,[m.path,fmtB(x.free)+' free',fmtB(x.total)+' size'].join(' · '));}).join('')
       +(all.total?barRow('All drives',all.used,all.total,fmtB(all.free)+' free of '+fmtB(all.total)):'');
     if(pool.reserved) reservednote.textContent='About '+fmtB(pool.reserved)+' is reserved by the ext4 filesystems and is not included in Available. Used + Available + reserved equals the pool size.';

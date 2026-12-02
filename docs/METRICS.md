@@ -17,7 +17,7 @@
 | Network | `/sys/class/net/<iface>/statistics` | physical = Wi-Fi + Ethernet; tailscale0 shown separately |
 | Bandwidth / risk | 5 s counter samples, `iw dev <wifi> link`, ping, optional 6-hourly speed test | Wi-Fi quality, latency/jitter, upload headroom vs stream bitrate, CPU |
 | Storage | `statvfs` on `/`, the pool, each member and `/mnt/ssd`; hourly `du` per folder | `du` without `-x` on mergerfs |
-| All drives total | pool (counted once) + every drive that is not a pool member | DATA/BACKUP are not added twice |
+| All drives total | pool (counted once) + every drive that is not a pool member; `/` minus the pool image file (`BEELINK_POOL_IMAGES`) | pool members and the NVMe image are not counted twice |
 | CPU package watts | RAPL `intel-rapl:0/energy_uj` deltas, plus core / uncore / DRAM | **measured** |
 | Wall watts / kWh | (RAPL package + 3 W platform + 2.5 W per USB HDD + 0.5 W per USB SSD) ÷ 0.87 | **estimate**; without RAPL: 4 W + 22 W × CPU% |
 

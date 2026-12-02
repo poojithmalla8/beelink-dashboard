@@ -36,7 +36,7 @@
   <div class="card c5"><a class="stretch" href="../power/" aria-label="Open electricity dashboard"></a><div class="k">Power now</div><div class="v" id="watts">—</div><div class="s" id="wattss">estimated draw</div><div class="ic">⚡</div></div>
   <div class="card c4"><a class="stretch" href="../power/" aria-label="Open electricity dashboard"></a><div class="k">Energy today</div><div class="v" id="kwh">—</div><div class="s" id="kwhs">estimated kWh</div><div class="ic">🔌</div></div>
   <div class="card c6" id="storcard"><a class="stretch" href="../storage/" aria-label="Open storage dashboard"></a><div class="k">Storage pool used</div><div class="v" id="stor">—</div><div class="s" id="stors">media, Nextcloud &amp; torrents · /mnt/storage</div><div class="ic">💾</div></div>
-  <div class="card c6" id="allcard"><a class="stretch" href="../storage/" aria-label="Open storage dashboard"></a><div class="k">All drives</div><div class="v" id="allv">—</div><div class="s" id="alls">pool + T5 SSD + system NVMe</div><div class="ic">🗄️</div></div>
+  <div class="card c6" id="allcard"><a class="stretch" href="../storage/" aria-label="Open storage dashboard"></a><div class="k">All drives</div><div class="v" id="allv">—</div><div class="s" id="alls">pool + rest of system NVMe</div><div class="ic">🗄️</div></div>
   <div class="card c7" id="syscard"><a class="stretch" href="../system/" aria-label="Open system dashboard"></a><div class="k">Quick Sync</div><div class="v" id="qsv">—</div><div class="s" id="qss">iGPU video engine · Jellyfin transcodes</div><div class="ic">🎞️</div></div>
   <div class="card c1"><a class="stretch" href="../system/" aria-label="Open system dashboard"></a><div class="k">Memory</div><div class="v" id="memv">—</div><div class="s" id="mems">RAM in use</div><div class="ic">🧠</div></div>
 </section>
@@ -97,7 +97,7 @@ async function render(){
     stors.textContent=(free==null?'':fmtB(free)+' free · ')+(pct==null?'':pct+'% · ')+'media, Nextcloud & torrents';
     const all=d.storage&&d.storage.all_drives||{};
     allv.textContent=all.used==null?'—':fmtB(all.used)+' / '+fmtB(all.total);
-    alls.textContent=all.free==null?'pool + T5 SSD + system NVMe':fmtB(all.free)+' free · '+(all.percent??'—')+'% used · pool + T5 + NVMe';
+    alls.textContent=all.free==null?'pool + rest of system NVMe':fmtB(all.free)+' free · '+(all.percent??'—')+'% used · pool + rest of NVMe';
     if(pct!=null) storcard.className='card '+(pct>=90?'c2':pct>=70?'c3':'c6');
     const hw=d.hardware||{}, g=hw.gpu||{}, md=d.media||{}, mem=hw.memory||{};
     const vb=g.video_busy;

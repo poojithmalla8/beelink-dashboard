@@ -77,9 +77,14 @@ STORAGE_POOL = "/mnt/storage"
 STORAGE_DRIVES = (
     {"id": "data", "path": "/mnt/data", "label": "DATA drive (pool member)", "in_pool": True},
     {"id": "backup", "path": "/mnt/backup", "label": "BACKUP drive (pool member)", "in_pool": True},
-    {"id": "ssd", "path": "/mnt/ssd", "label": "Samsung T5 SSD", "in_pool": False},
+    {"id": "ssd", "path": "/mnt/ssd", "label": "Samsung T5 SSD (pool member)", "in_pool": True},
+    {"id": "nvme_pool", "path": "/mnt/nvme-pool", "label": "NVMe pool image (pool member)", "in_pool": True},
     {"id": "system", "path": "/", "label": "System NVMe (/)", "in_pool": False},
 )
+# Fixed-size ext4 image on / that backs the nvme_pool branch. Its bytes are
+# already counted inside the pool, so they are subtracted from "/" in the
+# all-drives total (otherwise the same NVMe space would be counted twice).
+POOL_IMAGES = tuple(p for p in os.environ.get("BEELINK_POOL_IMAGES", "/srv/nvme-pool.img").split() if p)
 # Folder breakdown is expensive on spinning disks; run at most hourly.
 # Do not use du -x on the mergerfs pool: mergerfs reports each file's
 # underlying device, so -x would silently skip the other drive.
@@ -781,7 +786,23 @@ def account_storage(state: dict, now: int) -> dict:
     # Grand total across every physical drive without double counting:
     # the pool already contains DATA + BACKUP, so count the pool once, then
     # add the drives that are NOT pool members (T5 SSD, system NVMe).
-    parts = ([pool] if pool else []) + [d for d in drives if not d.get("in_pool")]
+    img_bytes = 0
+    for ip in POOL_IMAGES:
+        try:
+            img_bytes += os.stat(ip).st_blocks * 512
+        except OSError:
+            pass
+    parts = [pool] if pool else []
+    for d in drives:
+        if d.get("in_pool"):
+            continue
+        if d.get("path") == "/" and img_bytes:
+            d = dict(d, total=max(0, d["total"] - img_bytes), used=max(0, d["used"] - img_bytes))
+            d["pool_image_bytes"] = img_bytes
+            for x in drives:
+                if x.get("path") == "/":
+                    x["pool_image_bytes"] = img_bytes
+        parts.append(d)
     all_drives = None
     if parts:
         tot = sum(x["total"] for x in parts)
@@ -793,7 +814,7 @@ def account_storage(state: dict, now: int) -> dict:
             "total": tot, "used": usd, "free": fre, "reserved": res,
             "percent": round(100.0 * usd / (usd + fre), 1) if (usd + fre) else None,
             "members": [{"id": x.get("id") or "pool", "label": x["label"], "path": x["path"]} for x in parts],
-            "note": "Storage pool (DATA + BACKUP, counted once) + Samsung T5 SSD + system NVMe.",
+            "note": "Storage pool (DATA + BACKUP + T5 SSD + NVMe pool image, counted once) + the rest of the system NVMe (/ minus the pool image).",
         }
         state["all_used"] = usd
     if pool:
@@ -807,7 +828,7 @@ def account_storage(state: dict, now: int) -> dict:
         "all_drives": all_drives,
         "folders": state.get("storage_folders") or [],
         "folders_ts": state.get("storage_folders_ts"),
-        "note": "The mergerfs pool at /mnt/storage combines the DATA (/mnt/data) and BACKUP (/mnt/backup) USB drives into one volume; BACKUP is a pool member, not a copy of DATA. The Samsung T5 (/mnt/ssd) and the system NVMe (/) are separate and not part of the pool. Used and available come from the filesystem every minute. The folder breakdown is a du scan at most once an hour. Figures are allocated disk space (what df reports); in-progress torrents can look much larger by file size because those files are sparse.",
+        "note": "The mergerfs pool at /mnt/storage combines four branches into one volume: the DATA (/mnt/data) and BACKUP (/mnt/backup) USB drives, the Samsung T5 SSD (/mnt/ssd) and a fixed 330 GB image on the system NVMe (/mnt/nvme-pool). BACKUP is a pool member, not a copy of DATA. New files go to the branch with the most free space (mfs). The rest of the NVMe (/) stays outside the pool for Linux. Used and available come from the filesystem every minute. The folder breakdown is a du scan at most once an hour. Figures are allocated disk space (what df reports); in-progress torrents can look much larger by file size because those files are sparse.",
     }
 
 

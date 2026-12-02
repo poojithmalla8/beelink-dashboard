@@ -13,7 +13,7 @@ Raspberry Pi dashboard and rebuilt around x86 sensors. Python collectors run fro
 | Data usage | Bytes per interface (Wi-Fi, Ethernet, Tailscale) today / month, Funnel/DERP traffic, 30-day totals |
 | Bandwidth | Live throughput, Wi-Fi link quality, latency, Jellyfin streams and a 0–100 buffering-risk score |
 | Electricity | Measured CPU package watts (Intel RAPL) + estimated rest-of-box, kWh and cost calculator |
-| Storage | All-drives grand total, the mergerfs pool (where media/Nextcloud/torrents save), each drive, hourly folder breakdown |
+| Storage | All-drives grand total, the mergerfs pool (DATA + BACKUP + T5 SSD + NVMe image; where media/Nextcloud/torrents save), each drive, hourly folder breakdown |
 | System | iGPU engines (Quick Sync video busy %), Jellyfin transcodes, RAM / swap, Docker container health |
 
 The site never publishes passwords, keys, IP addresses, the Wi-Fi SSID, Jellyfin usernames or media titles.
