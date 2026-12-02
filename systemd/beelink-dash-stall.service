@@ -1,0 +1,9 @@
+[Unit]
+Description=Beelink dashboard: stalled-download alert
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=BEELINK_DASH_DIR=@APP@/data
+ExecStart=/usr/bin/python3 @APP@/collector/stall_alert.py
+TimeoutStartSec=120

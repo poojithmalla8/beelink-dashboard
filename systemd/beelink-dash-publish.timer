@@ -1,0 +1,9 @@
+[Unit]
+Description=Publish the Beelink dashboard every 10 minutes
+
+[Timer]
+OnBootSec=3min
+OnCalendar=*-*-* *:00/10:40
+
+[Install]
+WantedBy=timers.target

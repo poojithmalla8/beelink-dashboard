@@ -1,0 +1,16 @@
+[Unit]
+Description=Beelink dashboard: read-only static web server (LAN + tailnet)
+After=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@APP@/www
+ExecStart=/usr/bin/python3 -m http.server 8090 --bind 0.0.0.0 --directory @APP@/www
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=@APP@
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

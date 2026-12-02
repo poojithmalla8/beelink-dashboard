@@ -1,0 +1,10 @@
+[Unit]
+Description=Beelink dashboard: 5-second bandwidth sampler (one minute per run)
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=BEELINK_DASH_DIR=@APP@/data
+ExecStart=/usr/bin/python3 @APP@/collector/bandwidth_sampler.py
+Nice=10
+TimeoutStartSec=90

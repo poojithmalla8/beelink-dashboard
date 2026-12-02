@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the Beelink dashboard root helper every minute
+
+[Timer]
+OnBootSec=30s
+OnCalendar=*-*-* *:*:05
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

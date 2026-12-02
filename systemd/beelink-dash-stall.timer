@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for stalled downloads every 30 minutes
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*-*-* *:00,30:30
+
+[Install]
+WantedBy=timers.target

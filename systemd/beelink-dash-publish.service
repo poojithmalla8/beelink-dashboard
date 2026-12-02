@@ -1,0 +1,9 @@
+[Unit]
+Description=Beelink dashboard: publish pages + stats.json to GitHub Pages
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=BEELINK_APP=@APP@
+ExecStart=/bin/bash @APP@/scripts/publish.sh
+TimeoutStartSec=180

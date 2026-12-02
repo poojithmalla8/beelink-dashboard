@@ -1,0 +1,9 @@
+[Unit]
+Description=Beelink dashboard: root-only readings (RAPL, intel_gpu_top, SMART)
+
+[Service]
+Type=oneshot
+Environment=BEELINK_DASH_DIR=@APP@/data
+ExecStart=/usr/bin/python3 @APP@/collector/priv_helper.py
+Nice=10
+TimeoutStartSec=50

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beelink · Analytics</title>
+<meta name="description" content="CPU temperature, data usage, bandwidth, Quick Sync and electricity for the home Beelink SEi mini PC.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/dashboard.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="logo analytics">📈</div><div><h1>Beelink Analytics</h1><div class="sub">Temperature, data, bandwidth, storage, Quick Sync and electricity · read-only public stats</div></div></div>
+  <div class="status">
+    <span class="pill"><span id="udot" class="dot"></span><span id="utxt">—</span></span>
+  </div>
+</header>
+<nav class="anav" aria-label="Analytics">
+  <a href="./" class="on">Analytics</a>
+  <a href="../temp/">Temperature</a>
+  <a href="../usage/">Data usage</a>
+  <a href="../bandwidth/">Bandwidth</a>
+  <a href="../power/">Electricity</a>
+  <a href="../storage/">Storage</a>
+  <a href="../system/">System</a>
+</nav>
+<div id="err" class="err"></div>
+<section class="cards">
+  <div class="card c3" id="tempcard"><a class="stretch" href="../temp/" aria-label="Open temperature dashboard"></a><div class="k">CPU temperature</div><div class="v" id="temp">—</div><div class="s" id="temps">open the temperature dashboard</div><div class="ic">🌡️</div></div>
+  <div class="card c1"><a class="stretch" href="../usage/" aria-label="Open data usage dashboard"></a><div class="k">Data today</div><div class="v" id="today">—</div><div class="s" id="todays">down + up on Wi-Fi / Ethernet</div><div class="ic">🌐</div></div>
+  <div class="card c7" id="bwcard"><a class="stretch" href="../bandwidth/" aria-label="Open bandwidth dashboard"></a><div class="k">Bandwidth</div><div class="v" id="bw">—</div><div class="s" id="bws">throughput and buffering risk</div><div class="ic">📡</div></div>
+  <div class="card c5"><a class="stretch" href="../power/" aria-label="Open electricity dashboard"></a><div class="k">Power now</div><div class="v" id="watts">—</div><div class="s" id="wattss">estimated draw</div><div class="ic">⚡</div></div>
+  <div class="card c4"><a class="stretch" href="../power/" aria-label="Open electricity dashboard"></a><div class="k">Energy today</div><div class="v" id="kwh">—</div><div class="s" id="kwhs">estimated kWh</div><div class="ic">🔌</div></div>
+  <div class="card c6" id="storcard"><a class="stretch" href="../storage/" aria-label="Open storage dashboard"></a><div class="k">Storage pool used</div><div class="v" id="stor">—</div><div class="s" id="stors">media, Nextcloud &amp; torrents · /mnt/storage</div><div class="ic">💾</div></div>
+  <div class="card c6" id="allcard"><a class="stretch" href="../storage/" aria-label="Open storage dashboard"></a><div class="k">All drives</div><div class="v" id="allv">—</div><div class="s" id="alls">pool + T5 SSD + system NVMe</div><div class="ic">🗄️</div></div>
+  <div class="card c7" id="syscard"><a class="stretch" href="../system/" aria-label="Open system dashboard"></a><div class="k">Quick Sync</div><div class="v" id="qsv">—</div><div class="s" id="qss">iGPU video engine · Jellyfin transcodes</div><div class="ic">🎞️</div></div>
+  <div class="card c1"><a class="stretch" href="../system/" aria-label="Open system dashboard"></a><div class="k">Memory</div><div class="v" id="memv">—</div><div class="s" id="mems">RAM in use</div><div class="ic">🧠</div></div>
+</section>
+<section class="grid eq">
+  <div class="panel">
+    <h2>This month at a glance</h2>
+    <div class="mini">
+      <div><b id="mdata">—</b><small>data used this month (down + up)</small></div>
+      <div><b id="mkwh">—</b><small>kWh this month (RAPL + estimate)</small></div>
+      <div><b id="mcost">—</b><small>estimated cost at <span id="mrate">$0.30</span>/kWh</small></div>
+      <div><b id="uptime">—</b><small>Beelink uptime</small></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>About these numbers</h2>
+    <p class="note">Temperature is the Intel CPU package sensor (coretemp), plus NVMe and USB-drive SMART readings. Data usage is counted from the network interfaces (Wi-Fi wlp3s0). Bandwidth is live throughput plus a buffering-risk score for Jellyfin streams. Storage is the mergerfs pool at /mnt/storage (used vs available). Electricity uses the CPU's own RAPL energy counters for the package, plus an <strong style="color:var(--text);font-weight:600">estimate</strong> for the board, drives and power brick. System shows the iGPU (Quick Sync) engines, Jellyfin transcodes, RAM and Docker containers. Open each dashboard for charts, history and the full assumptions. Stats are sampled every minute and published here every 10 minutes.</p>
+  </div>
+</section>
+<footer>
+  <div>Beelink SEi (i5-8279U) home server · Jellyfin, Nextcloud, Pi-hole and qBittorrent in Docker.</div>
+  <div>Read-only public stats: no passwords, personal files or local network details are published.</div>
+</footer>
+</div>
+<script>window.STATS_PATHS=['stats.json'];</script>
+<script src="../assets/dashboard.js"></script>
+<script>
+async function render(){
+  try{
+    const d=await loadStats();clearErr();setUpdated(d);
+    const c=d.cpu||{}, n=d.network||{}, p=d.power||{}, t=c.temp_c;
+    temp.textContent=t==null?'—':t.toFixed(1)+'°C';
+    const b=t==null?'unknown':t>85?'hot':t>=70?'warm':'cool';
+    tempcard.className='card '+(b==='hot'?'c2':b==='warm'?'c3':'c4');
+    temps.textContent=b==='hot'?'running hot — open for details':b==='warm'?'in the 70–85°C range':'CPU package · under 70°C';
+    const today=(n.today?.rx||0)+(n.today?.tx||0);
+    todayEl=document.getElementById('today');todayEl.textContent=fmtB(today);
+    todays.textContent=`${fmtB(n.today?.rx)} down · ${fmtB(n.today?.tx)} up`;
+    const bw=d.bandwidth||{}, risk=bw.risk||{}, thru=bw.throughput||{}, wlan=thru.wlan0||{};
+    const tx=wlan.tx_bps, rxv=wlan.rx_bps, score=risk.score, level=risk.level;
+    const bwEl=document.getElementById('bw'), bwsEl=document.getElementById('bws'), bwc=document.getElementById('bwcard');
+    if(bwEl) bwEl.textContent=score==null?(tx==null?'—':fmtBps(tx)):score+' · '+(level||'');
+    if(bwsEl) bwsEl.textContent=tx==null?'throughput and buffering risk':`${fmtBps(rxv)} down · ${fmtBps(tx)} up`;
+    if(bwc) bwc.className='card '+(level==='High'?'c2':level==='Medium'?'c3':'c7');
+
+    watts.textContent=p.watts==null?'—':p.watts.toFixed(1)+' W';
+    wattss.textContent=(p.package_w!=null?'CPU '+p.package_w.toFixed(1)+' W measured · ':'estimated · ')+((p.disk_count||0)+' USB drive'+(p.disk_count===1?'':'s'));
+    kwh.textContent=p.today_kwh==null?'—':p.today_kwh.toFixed(3)+' kWh';
+    const rate=getRate();
+    kwhs.textContent=p.today_kwh==null?'estimated':'about '+usd(p.today_kwh*rate)+' at $'+rate.toFixed(2)+'/kWh';
+    mdata.textContent=fmtB((n.month?.rx||0)+(n.month?.tx||0));
+    mkwh.textContent=p.month_kwh==null?'—':p.month_kwh.toFixed(2)+' kWh';
+    mrate.textContent='$'+rate.toFixed(2);
+    mcost.textContent=p.month_kwh==null?'—':usd(p.month_kwh*rate);
+    uptime.textContent=dur(d.uptime_s);
+    const pool=d.storage&&d.storage.pool||{};
+    const used=pool.used, free=pool.free, pct=pool.percent;
+    stor.textContent=used==null?'—':fmtB(used);
+    stors.textContent=(free==null?'':fmtB(free)+' free · ')+(pct==null?'':pct+'% · ')+'media, Nextcloud & torrents';
+    const all=d.storage&&d.storage.all_drives||{};
+    allv.textContent=all.used==null?'—':fmtB(all.used)+' / '+fmtB(all.total);
+    alls.textContent=all.free==null?'pool + T5 SSD + system NVMe':fmtB(all.free)+' free · '+(all.percent??'—')+'% used · pool + T5 + NVMe';
+    if(pct!=null) storcard.className='card '+(pct>=90?'c2':pct>=70?'c3':'c6');
+    const hw=d.hardware||{}, g=hw.gpu||{}, md=d.media||{}, mem=hw.memory||{};
+    const vb=g.video_busy;
+    qsv.textContent=(md.transcoding||0)+' transcode'+((md.transcoding||0)===1?'':'s');
+    qss.textContent=(vb==null?'iGPU reading unavailable':'video engine '+vb.toFixed(0)+'% busy')+' · '+(md.playing||0)+' playing';
+    syscard.className='card '+((md.transcoding||0)>0?'c3':'c7');
+    memv.textContent=mem.used_pct==null?'—':mem.used_pct.toFixed(0)+'%';
+    mems.textContent=mem.total?fmtB(mem.used)+' of '+fmtB(mem.total)+' RAM':'RAM in use';
+  }catch(e){bindErr(e);}
+}
+render();setInterval(render,60000);
+</script>
+</body>
+</html>
