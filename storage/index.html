@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beelink · Storage</title>
+<meta name="description" content="Used vs available space on the home Beelink SEi mini PC storage pool and its two drives.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💾</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/dashboard.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="logo storage">💾</div><div><h1>Storage</h1><div class="sub">Used vs available on the mergerfs pool (DATA, BACKUP, T5 SSD, NVMe image) and the system disk</div></div></div>
+  <div class="status">
+    <span class="pill"><span id="pdot" class="dot on"></span><span id="ptxt">—</span></span>
+    <span class="pill"><span id="udot" class="dot"></span><span id="utxt">—</span></span>
+  </div>
+</header>
+<nav class="anav" aria-label="Analytics">
+  <a href="../analytics/">Analytics</a>
+  <a href="../temp/">Temperature</a>
+  <a href="../usage/">Data usage</a>
+  <a href="../bandwidth/">Bandwidth</a>
+  <a href="../power/">Electricity</a>
+  <a href="./" class="on">Storage</a>
+  <a href="../system/">System</a>
+</nav>
+<div id="err" class="err"></div>
+<section class="cards">
+  <div class="card c6" id="usedcard"><div class="k">Used</div><div class="v" id="used">—</div><div class="s" id="useds">on the storage pool</div><div class="ic">📦</div></div>
+  <div class="card c4"><div class="k">Available</div><div class="v" id="free">—</div><div class="s" id="frees">free for new files</div><div class="ic">🌿</div></div>
+  <div class="card c1"><div class="k">Pool size</div><div class="v" id="total">—</div><div class="s" id="totals">/mnt/storage</div><div class="ic">🗄️</div></div>
+  <div class="card c5"><div class="k">Percent used</div><div class="v" id="pct">—</div><div class="s" id="pcts">used ÷ (used + available)</div><div class="ic">📊</div></div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>All drives <span>grand total · pool counted once</span></h2>
+    <div class="mini">
+      <div><b id="alltotal">—</b><small>total capacity, all drives</small></div>
+      <div><b id="allused">—</b><small>used, all drives</small></div>
+      <div><b id="allfree">—</b><small>free, all drives</small></div>
+      <div><b id="allpct">—</b><small>percent used</small></div>
+    </div>
+    <div class="cores" id="allrows" style="margin-top:14px"></div>
+    <p class="note" style="margin-top:12px">All drives = storage pool (DATA + BACKUP + T5 SSD + NVMe image, counted once) + the rest of the system NVMe (/ minus the 330 GB pool image, so that space isn't counted twice). Media, Nextcloud and torrents save to the pool only.</p>
+  </div>
+  <div class="panel">
+    <h2>Storage pool <span>/mnt/storage · where media, Nextcloud &amp; torrents save</span></h2>
+    <div class="mini">
+      <div><b id="pooltotal">—</b><small>pool size</small></div>
+      <div><b id="poolused">—</b><small>used</small></div>
+      <div><b id="poolfree">—</b><small>free</small></div>
+      <div><b id="poolpct">—</b><small>percent used</small></div>
+    </div>
+    <p class="note" style="margin-top:12px">The cards at the top and the charts below are for the pool.</p>
+  </div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>Used vs available <span>mergerfs pool</span></h2>
+    <div class="chartbox sm"><canvas id="pie"></canvas></div>
+    <p class="note" style="margin-top:12px" id="reservednote"></p>
+  </div>
+  <div class="panel">
+    <h2>Drives &amp; mounts <span>4 pool branches + system disk</span></h2>
+    <div class="cores" id="drives"></div>
+    <p class="note" style="margin-top:14px">/mnt/data (DATA), /mnt/backup (BACKUP), /mnt/ssd (Samsung T5) and /mnt/nvme-pool (a fixed 330 GB image on the NVMe) form the /mnt/storage pool. BACKUP is a pool member, not a copy of DATA. / (system NVMe) keeps its remaining space for Linux; its figure includes the pool image file.</p>
+  </div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>
+      Used space over time
+      <span style="display:flex;align-items:center;gap:10px">
+        <span id="histlabel">1-minute samples</span>
+        <span class="seg">
+          <button type="button" id="r24" class="on">24 hours</button>
+          <button type="button" id="r7d">7 days</button>
+        </span>
+      </span>
+    </h2>
+    <div class="chartbox"><canvas id="hist"></canvas></div>
+    <p class="note" style="margin-top:10px">History starts when this dashboard was added; older days will fill in as samples accumulate.</p>
+  </div>
+  <div class="panel">
+    <h2>Where the space is going <span id="folderwhen">updated hourly</span></h2>
+    <div class="cores" id="folders"></div>
+    <p class="note" style="margin-top:14px" id="foldernote">Top-level folders are scanned at most once an hour with du so the disks stay quiet. Sizes are allocated space, which matches the pool total. In-progress torrent files can look much larger by filename size because they are sparse.</p>
+  </div>
+</section>
+<footer>
+  <div>Read-only public stats: no filenames, personal documents or Nextcloud contents are published.</div>
+</footer>
+</div>
+<script>window.STATS_PATHS=['../analytics/stats.json','../temp/stats.json'];</script>
+<script src="../assets/dashboard.js"></script>
+<script>
+let latest=null, range='24h';
+function barRow(label, used, total, extra){
+  const pct=total?Math.max(0,Math.min(100,(used||0)/total*100)):0;
+  const busy=pct>=90?'busy':'';
+  const sub=extra?`<div class="muted" style="font-size:11px;margin-top:4px">${extra}</div>`:'';
+  return `<div class="core" style="grid-template-columns:110px 1fr 90px;align-items:start">
+    <span class="n">${label}${sub}</span>
+    <div class="track" style="margin-top:6px"><div class="fill ${busy}" style="width:${pct.toFixed(1)}%"></div></div>
+    <span class="pct">${fmtB(used)}<div class="muted" style="font-weight:500">${pct.toFixed(1)}%</div></span>
+  </div>`;
+}
+function folderRow(label, used, max, apparent){
+  const w=max?Math.max(1,(used||0)/max*100):0;
+  const note=(apparent&&used!=null&&apparent>used*1.5)?` · ${fmtB(apparent)} apparent`:'';
+  return `<div class="core" style="grid-template-columns:140px 1fr 90px">
+    <span class="n">${label}</span>
+    <div class="track"><div class="fill" style="width:${w}%"></div></div>
+    <span class="pct">${fmtB(used)}${note?'<div class="muted" style="font-weight:500;font-size:11px">'+note.trim()+'</div>':''}</span>
+  </div>`;
+}
+function drawPie(pool){
+  const used=pool.used||0, free=pool.free||0, reserved=pool.reserved||0;
+  draw('pie',{type:'doughnut',data:{labels:['Used','Available','Filesystem reserved'],
+    datasets:[{data:[used,free,reserved],backgroundColor:['#3b82f6','#22c55e','#6b7280'],borderColor:'#121826',borderWidth:3}]},
+    options:{maintainAspectRatio:false,cutout:'66%',
+      plugins:{legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10,padding:12}},
+        tooltip:{callbacks:{label:c=>c.label+': '+fmtB(c.parsed)}}}}});
+}
+function drawHist(d){
+  const key=range==='7d'?'history_7d':'history_24h';
+  const H=(d[key]||[]).filter(h=>h.storage_used!=null);
+  histlabel.textContent=range==='7d'?'10-minute averages':'1-minute samples';
+  const labels=H.map(h=>{
+    const dt=new Date(h.t*1000);
+    return range==='7d'
+      ?dt.toLocaleString('en-US',{...tzOpt,weekday:'short',hour:'numeric',minute:'2-digit'})
+      :dt.toLocaleTimeString('en-US',{...tzOpt,hour:'numeric',minute:'2-digit'});
+  });
+  draw('hist',{type:'line',data:{labels,datasets:[
+    {label:'Used',data:H.map(h=>h.storage_used),borderColor:'#3b82f6',backgroundColor:'#3b82f622',fill:true,tension:.25,pointRadius:0,borderWidth:2},
+    {label:'Available',data:H.map(h=>h.storage_free),borderColor:'#22c55e',backgroundColor:'transparent',fill:false,tension:.25,pointRadius:0,borderWidth:1.5,borderDash:[4,4]}
+  ]},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{labels:{boxWidth:10,boxHeight:10}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtB(c.parsed.y)}}},
+    scales:{x:{grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},
+      y:{beginAtZero:true,ticks:{callback:v=>fmtB(v)}}}}});
+}
+async function render(){
+  try{
+    const d=await loadStats();latest=d;clearErr();setUpdated(d);
+    const s=d.storage||{}, pool=s.pool||{};
+    used.textContent=fmtB(pool.used);
+    free.textContent=fmtB(pool.free);
+    total.textContent=fmtB(pool.total);
+    pct.textContent=pool.percent==null?'—':pool.percent.toFixed(1)+'%';
+    const band=pool.percent==null?'ok':pool.percent>=90?'hot':pool.percent>=70?'warm':'ok';
+    usedcard.className='card '+(band==='hot'?'c2':band==='warm'?'c3':'c6');
+    useds.textContent=pool.path||'on the storage pool';
+    totals.textContent=(pool.fstype||'mergerfs')+' · '+(pool.path||'/mnt/storage');
+    pcts.textContent=band==='hot'?'the pool is nearly full':band==='warm'?'starting to fill up':'plenty of room';
+    ptxt.textContent=pool.percent==null?'Pool':'Pool '+pool.percent.toFixed(1)+'% used';
+    pdot.className='dot '+(band==='hot'?'off':band==='warm'?'warn':'on');
+    const all=s.all_drives||{};
+    alltotal.textContent=fmtB(all.total);allused.textContent=fmtB(all.used);allfree.textContent=fmtB(all.free);
+    allpct.textContent=all.percent==null?'—':all.percent.toFixed(1)+'%';
+    pooltotal.textContent=fmtB(pool.total);poolused.textContent=fmtB(pool.used);poolfree.textContent=fmtB(pool.free);
+    poolpct.textContent=pool.percent==null?'—':pool.percent.toFixed(1)+'%';
+    const byPath={};[pool,...(s.drives||[])].forEach(x=>{if(x&&x.path)byPath[x.path]=x;});
+    allrows.innerHTML=(all.members||[]).map(m=>{let x=byPath[m.path]||{};
+      const lab=m.path==='/mnt/storage'?'Storage pool':m.path==='/'?'System NVMe (rest)':m.label;
+      const img=m.path==='/'&&x.pool_image_bytes?x.pool_image_bytes:0;
+      if(img) x={...x,used:Math.max(0,x.used-img),total:Math.max(0,x.total-img)};
+      return barRow(lab,x.used,x.total,[m.path,fmtB(x.free)+' free',fmtB(x.total)+' size'].join(' · '));}).join('')
+      +(all.total?barRow('All drives',all.used,all.total,fmtB(all.free)+' free of '+fmtB(all.total)):'');
+    if(pool.reserved) reservednote.textContent='About '+fmtB(pool.reserved)+' is reserved by the ext4 filesystems and is not included in Available. Used + Available + reserved equals the pool size.';
+    const drives=s.drives||[];
+    document.getElementById('drives').innerHTML=drives.length?drives.map(dr=>{
+      const src=(dr.source||'').replace(/^\/dev\//,'');
+      const extra=[dr.path, src, dr.fstype, fmtB(dr.free)+' free'].filter(Boolean).join(' · ');
+      return barRow(dr.label||dr.path, dr.used, dr.total, extra);
+    }).join(''):'<p class="note">Drive figures will appear after the next sample.</p>';
+    const items=(s.folders||[]).filter(f=>!f.parent);
+    const children=(s.folders||[]).filter(f=>f.parent);
+    const max=Math.max(1,...items.map(f=>f.used||0));
+    let html=items.length?items.map(f=>{
+      const kids=children.filter(c=>c.parent===f.id);
+      let row=folderRow(f.label, f.used, max, f.apparent);
+      kids.forEach(k=>{row+=folderRow('↳ '+k.label, k.used, max, k.apparent);});
+      return row;
+    }).join(''):'<p class="note">The first folder scan runs in the background (at most once an hour).</p>';
+    const accounted=items.reduce((n,f)=>n+(f.used||0),0);
+    if(pool.used!=null && items.length){
+      const other=Math.max(0, pool.used-accounted);
+      html+=folderRow('Other / unaccounted', other, max);
+    }
+    document.getElementById('folders').innerHTML=html;
+    if(s.folders_ts){
+      const age=Date.now()/1000-s.folders_ts;
+      folderwhen.textContent='folder scan '+ago(age);
+    }
+    if(s.note) foldernote.textContent=s.note;
+    drawPie(pool);drawHist(d);
+  }catch(e){bindErr(e);}
+}
+r24.onclick=()=>{range='24h';r24.classList.add('on');r7d.classList.remove('on');if(latest)drawHist(latest)};
+r7d.onclick=()=>{range='7d';r7d.classList.add('on');r24.classList.remove('on');if(latest)drawHist(latest)};
+render();setInterval(render,60000);
+</script>
+</body>
+</html>
