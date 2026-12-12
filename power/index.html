@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beelink · Electricity</title>
+<meta name="description" content="Estimated power draw and electricity cost for the home Beelink SEi mini PC and its two USB drives.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/dashboard.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="logo power">⚡</div><div><h1>Electricity</h1><div class="sub">Real CPU package watts (Intel RAPL) plus an estimate for the rest of the box and its USB drives</div></div></div>
+  <div class="status">
+    <span class="pill"><span id="pdot" class="dot on"></span><span id="ptxt">Estimated</span></span>
+    <span class="pill"><span id="udot" class="dot"></span><span id="utxt">—</span></span>
+  </div>
+</header>
+<nav class="anav" aria-label="Analytics">
+  <a href="../analytics/">Analytics</a>
+  <a href="../temp/">Temperature</a>
+  <a href="../usage/">Data usage</a>
+  <a href="../bandwidth/">Bandwidth</a>
+  <a href="./" class="on">Electricity</a>
+  <a href="../storage/">Storage</a>
+  <a href="../system/">System</a>
+</nav>
+<div id="err" class="err"></div>
+<section class="cards">
+  <div class="card c3"><div class="k">Wall draw (est.)</div><div class="v" id="watts">—</div><div class="s" id="wattss">right now</div><div class="ic">⚡</div></div>
+  <div class="card c1"><div class="k">Today</div><div class="v" id="kwhd">—</div><div class="s" id="kwhds">estimated kWh</div><div class="ic">📅</div></div>
+  <div class="card c5"><div class="k">This month</div><div class="v" id="kwhm">—</div><div class="s" id="kwhms">estimated kWh</div><div class="ic">🔌</div></div>
+  <div class="card c4"><div class="k">Estimated cost</div><div class="v" id="cost">—</div><div class="s" id="costs">this month, at your rate</div><div class="ic">💵</div></div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>
+      Watts
+      <span style="display:flex;align-items:center;gap:10px">
+        <span id="histlabel">1-minute samples</span>
+        <span class="seg">
+          <button type="button" id="r24" class="on">24 hours</button>
+          <button type="button" id="r7d">7 days</button>
+        </span>
+      </span>
+    </h2>
+    <div class="chartbox"><canvas id="hist"></canvas></div>
+  </div>
+  <div class="panel">
+    <h2>Cost calculator</h2>
+    <div class="ratebox">
+      <label for="rate">Rate</label>
+      <input id="rate" type="number" inputmode="decimal" min="0" step="0.01" value="0.30">
+      <span>USD / kWh (California default $0.30)</span>
+    </div>
+    <div class="mini">
+      <div><b id="costd">—</b><small>estimated cost today</small></div>
+      <div><b id="costm">—</b><small>estimated cost this month</small></div>
+      <div><b id="avgw">—</b><small>average watts, 24 hours</small></div>
+      <div><b id="maxw">—</b><small>peak watts, 24 hours</small></div>
+    </div>
+  </div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>Measured by the CPU <span>Intel RAPL, last minute</span></h2>
+    <div class="mini">
+      <div><b id="pkgw">—</b><small>CPU package (cores + iGPU + uncore)</small></div>
+      <div><b id="corew">—</b><small>CPU cores</small></div>
+      <div><b id="uncorew">—</b><small>uncore / iGPU (Quick Sync)</small></div>
+      <div><b id="dramw">—</b><small>memory (DRAM)</small></div>
+    </div>
+    <p class="note" style="margin-top:12px" id="raplnote"></p>
+  </div>
+  <div class="panel">
+    <h2>Where the watts go <span>estimate</span></h2>
+    <div class="cores" id="split"></div>
+  </div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>Daily energy <span>last 30 days</span></h2>
+    <div class="chartbox sm"><canvas id="daily"></canvas></div>
+  </div>
+  <div class="panel">
+    <h2>Model &amp; assumptions</h2>
+    <p class="note" id="model" style="margin-bottom:10px"></p>
+    <ul class="assume" id="assume"></ul>
+  </div>
+</section>
+<footer>
+  <div>The CPU package figure is measured by the processor (RAPL). The board, drives and power-brick losses are estimated, so the wall total is a planning estimate, not a utility bill.</div>
+</footer>
+</div>
+<script>window.STATS_PATHS=['../analytics/stats.json','../temp/stats.json'];</script>
+<script src="../assets/dashboard.js"></script>
+<script>
+let latest=null, range='24h';
+function applyCost(d){
+  const p=d.power||{}, rate=getRate();
+  document.getElementById('rate').value=String(rate);
+  cost.textContent=p.month_kwh==null?'—':usd(p.month_kwh*rate);
+  costs.textContent='this month at $'+rate.toFixed(2)+' / kWh';
+  costd.textContent=p.today_kwh==null?'—':usd(p.today_kwh*rate);
+  costm.textContent=p.month_kwh==null?'—':usd(p.month_kwh*rate);
+  kwhds.textContent=p.today_kwh==null?'estimated':'about '+usd(p.today_kwh*rate)+' today';
+  kwhms.textContent=p.month_kwh==null?'estimated':'about '+usd(p.month_kwh*rate)+' this month';
+}
+function drawHist(d){
+  const key=range==='7d'?'history_7d':'history_24h';
+  const H=d[key]||[];
+  histlabel.textContent=range==='7d'?'10-minute averages':'1-minute samples';
+  const labels=H.map(h=>{
+    const dt=new Date(h.t*1000);
+    return range==='7d'
+      ?dt.toLocaleString('en-US',{...tzOpt,weekday:'short',hour:'numeric',minute:'2-digit'})
+      :dt.toLocaleTimeString('en-US',{...tzOpt,hour:'numeric',minute:'2-digit'});
+  });
+  draw('hist',{type:'line',data:{labels,datasets:[
+    {label:'Wall estimate (W)',data:H.map(h=>h.watts),borderColor:'#f59e0b',backgroundColor:'#f59e0b22',fill:true,tension:.25,pointRadius:0,borderWidth:2},
+    {label:'CPU package, measured (W)',data:H.map(h=>h.pkg_w??null),borderColor:'#38bdf8',backgroundColor:'transparent',fill:false,tension:.25,pointRadius:0,borderWidth:1.5}
+  ]},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{labels:{boxWidth:10,boxHeight:10}}},
+    scales:{x:{grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},
+      y:{beginAtZero:true,title:{display:true,text:'W'}}}}});
+}
+function drawDaily(d){
+  const D=d.daily||[];
+  draw('daily',{type:'bar',data:{labels:D.map(x=>x.date?x.date.slice(5):''),datasets:[
+    {label:'kWh',data:D.map(x=>x.kwh||0),backgroundColor:'#f59e0b',borderRadius:3}
+  ]},options:{maintainAspectRatio:false,plugins:{legend:{display:false}},
+    scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{maxTicksLimit:4}}}}});
+}
+async function render(){
+  try{
+    const d=await loadStats();latest=d;clearErr();setUpdated(d);
+    const p=d.power||{}, ex=d.extrema||{};
+    watts.textContent=p.watts==null?'—':p.watts.toFixed(1)+' W';
+    const disks=p.disks||[];
+    const active=disks.filter(x=>x.io_active).length;
+    wattss.textContent=(p.package_w!=null?`CPU ${p.package_w.toFixed(1)} W measured · `:'RAPL unavailable · ')+`${p.disk_count||disks.length} USB drive${(p.disk_count||disks.length)===1?'':'s'}`+(active?` · ${active} busy`:'');
+    const w=v=>v==null?'—':v.toFixed(2)+' W';
+    pkgw.textContent=w(p.package_w);corew.textContent=w(p.core_w);uncorew.textContent=w(p.uncore_w);dramw.textContent=w(p.dram_w);
+    raplnote.textContent=p.measured_cpu?'Read from /sys/class/powercap/intel-rapl energy counters by a small root helper every minute. Core + uncore ≈ package; DRAM is reported separately by the CPU.':'RAPL reading is stale or unavailable — the CPU part is modelled from utilization until it returns.';
+    const eff=0.87, dc=p.dc_watts||0, parts=[
+      ['CPU package (measured)',p.package_w||0],
+      ['Board, NVMe, Wi-Fi, fan',3.0],
+      ['USB hard drives',2.5*(p.hdd_count||0)],
+      ['USB SSD',0.5*(p.ssd_count||0)],
+      ['Power-brick losses',p.watts!=null?Math.max(0,p.watts-dc):0]];
+    const mx=Math.max(1,...parts.map(x=>x[1]));
+    split.innerHTML=parts.map(([l,v])=>`<div class="core"><span class="n" style="width:auto;min-width:150px">${l}</span><div class="track"><div class="fill" style="width:${Math.round(100*v/mx)}%"></div></div><span class="pct">${v.toFixed(1)} W</span></div>`).join('');
+    kwhd.textContent=p.today_kwh==null?'—':p.today_kwh.toFixed(3)+' kWh';
+    kwhm.textContent=p.month_kwh==null?'—':p.month_kwh.toFixed(2)+' kWh';
+    applyCost(d);
+    avgw.textContent=ex.watts_avg_24h==null?'—':ex.watts_avg_24h.toFixed(1)+' W';
+    maxw.textContent=ex.watts_max_24h==null?'—':ex.watts_max_24h.toFixed(1)+' W';
+    model.textContent=p.model?('Model: '+p.model+'.'):'';
+    assume.innerHTML=(p.assumptions||[]).map(a=>`<li>${a}</li>`).join('');
+    drawHist(d);drawDaily(d);
+  }catch(e){bindErr(e);}
+}
+document.getElementById('rate').addEventListener('change',e=>{
+  const v=Number(e.target.value);
+  if(Number.isFinite(v)&&v>=0)setRate(v);
+  if(latest)applyCost(latest);
+});
+r24.onclick=()=>{range='24h';r24.classList.add('on');r7d.classList.remove('on');if(latest)drawHist(latest)};
+r7d.onclick=()=>{range='7d';r7d.classList.add('on');r24.classList.remove('on');if(latest)drawHist(latest)};
+render();setInterval(render,60000);
+</script>
+</body>
+</html>
