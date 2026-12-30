@@ -21,6 +21,11 @@ REMOTE="$(cfg PUBLISH_REMOTE)"; BRANCH="$(cfg PUBLISH_BRANCH)"; BRANCH="${BRANCH
 rm -rf "$OUT"; mkdir -p "$OUT"
 rsync -aL --exclude '*.bak*' "$APP/www/" "$OUT/"   # -L copies the stats.json symlink targets
 touch "$OUT/.nojekyll"
+# temp/stats.json is a second copy of analytics/stats.json, but every page tries
+# ../analytics/stats.json first, so publish only one copy (saves ~0.8 MB per publish).
+if [ -f "$OUT/analytics/stats.json" ] && cmp -s "$OUT/analytics/stats.json" "$OUT/temp/stats.json"; then
+  rm -f "$OUT/temp/stats.json"
+fi
 
 # 1) Secret scan (gitleaks) of exactly what will be published.
 GITLEAKS="$(command -v gitleaks || echo /usr/local/bin/gitleaks)"

@@ -206,6 +206,22 @@ def append_history(sample: dict):
     with HISTORY_PATH.open("a") as f:
         f.write(json.dumps(sample, separators=(",", ":")) + "\n")
     cutoff = int(time.time()) - HISTORY_DAYS * 86400
+    # Fast path: rows are appended in time order, so if the oldest row is still
+    # inside the retention window nothing needs trimming. This avoids reading and
+    # JSON-parsing the whole 7-day file on every one-minute run.
+    try:
+        with HISTORY_PATH.open() as f:
+            for first in f:
+                if not first.strip():
+                    continue
+                try:
+                    if json.loads(first).get("t", 0) >= cutoff:
+                        return
+                except Exception:
+                    pass  # unreadable first row: fall through to the full trim
+                break
+    except FileNotFoundError:
+        return
     try:
         lines = HISTORY_PATH.read_text().splitlines()
     except FileNotFoundError:
@@ -233,6 +249,45 @@ def load_history() -> list[dict]:
             continue
     return rows
 
+
+
+def compact_number(v):
+    """Write whole-number floats (e.g. 45.0) as ints (45) to save bytes."""
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    return v
+
+
+def columnar_history(rows: list[dict]) -> dict:
+    """Store a history as columns instead of repeating every key name on every row.
+
+    Output: {"format": "columns", "n": <rows>, "cols": {key: [values...]},
+             "ifaces": {iface: {"rx": [...], "tx": [...]}}}
+    Missing values become null. site/assets/dashboard.js expands this back into the
+    usual list of row objects, so pages keep working unchanged (and still accept the
+    old list format).
+    """
+    keys: list[str] = []
+    names: list[str] = []
+    has_ifaces = False
+    for r in rows:
+        for k in r:
+            if k == "ifaces":
+                has_ifaces = True
+            elif k not in keys:
+                keys.append(k)
+        for name in (r.get("ifaces") or {}):
+            if name not in names:
+                names.append(name)
+    out: dict = {"format": "columns", "n": len(rows),
+                 "cols": {k: [compact_number(r.get(k)) for r in rows] for k in keys}}
+    if has_ifaces:
+        out["ifaces"] = {
+            name: {d: [compact_number(((r.get("ifaces") or {}).get(name) or {}).get(d)) for r in rows]
+                   for d in ("rx", "tx")}
+            for name in names
+        }
+    return out
 
 
 def downsample(rows: list[dict], bucket_s: int, start: int, now: int) -> list[dict]:
@@ -949,8 +1004,8 @@ def build_stats(now: int, sample: dict, throttle: dict, raw: str | None, state: 
         "media": media_public(bandwidth or {}, sample.get("hw") or {}),
         "bandwidth": bandwidth or {},
         "daily": daily_rows(state),
-        "history_24h": downsample(rows, SAMPLE_EVERY_S, now - 86400, now),
-        "history_7d": downsample(rows, 10 * 60, now - 7 * 86400, now),
+        "history_24h": columnar_history(downsample(rows, SAMPLE_EVERY_S, now - 86400, now)),
+        "history_7d": columnar_history(downsample(rows, 10 * 60, now - 7 * 86400, now)),
         "alert": {
             "in_alarm": bool(state.get("alarm")),
             "hot_streak": int(state.get("hot_streak") or 0),

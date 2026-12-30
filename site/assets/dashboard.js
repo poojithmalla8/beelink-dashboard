@@ -28,6 +28,33 @@ function setUpdated(d){
   if(udot)udot.className='dot '+(age<1800?'on':'stale');
   if(utxt)utxt.textContent='Updated '+ago(age)+' · '+new Date(d.generated*1000).toLocaleTimeString('en-US',{...tzOpt,hour:'numeric',minute:'2-digit'})+' PT';
 }
+// stats.json stores history_24h / history_7d in a compact column format
+// ({format:'columns', n, cols:{key:[...]}, ifaces:{name:{rx:[...],tx:[...]}}}).
+// Expand it back to the list of row objects the pages expect. Old list format passes through.
+function expandHistory(h){
+  if(!h||Array.isArray(h)||typeof h!=='object'||h.format!=='columns')return h;
+  const cols=h.cols||{}, keys=Object.keys(cols), n=Number(h.n)||(cols.t?cols.t.length:0);
+  const ifs=h.ifaces&&typeof h.ifaces==='object'?h.ifaces:null, names=ifs?Object.keys(ifs):[];
+  const rows=new Array(n);
+  for(let i=0;i<n;i++){
+    const row={};
+    for(const k of keys){const v=cols[k][i];row[k]=v===undefined?null:v;}
+    if(ifs){
+      const o={};
+      for(const name of names){const c=ifs[name]||{};const rx=c.rx?c.rx[i]:null, tx=c.tx?c.tx[i]:null;o[name]={rx:rx===undefined?null:rx,tx:tx===undefined?null:tx};}
+      row.ifaces=o;
+    }
+    rows[i]=row;
+  }
+  return rows;
+}
+function expandStats(d){
+  if(d&&typeof d==='object'){
+    if('history_24h' in d)d.history_24h=expandHistory(d.history_24h);
+    if('history_7d' in d)d.history_7d=expandHistory(d.history_7d);
+  }
+  return d;
+}
 async function loadStats(){
   const paths=window.STATS_PATHS||['stats.json','../analytics/stats.json'];
   let lastErr;
@@ -35,7 +62,7 @@ async function loadStats(){
     try{
       const r=await fetch(p+'?t='+Date.now(),{cache:'no-store'});
       if(!r.ok)throw new Error('HTTP '+r.status+' for '+p);
-      return await r.json();
+      return expandStats(await r.json());
     }catch(e){lastErr=e;}
   }
   throw lastErr||new Error('Could not load stats.json');
