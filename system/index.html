@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beelink · System</title>
+<meta name="description" content="Intel UHD 630/655 iGPU (Quick Sync), Jellyfin transcodes, memory and Docker containers on the home Beelink.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/dashboard.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="logo analytics">🖥️</div><div><h1>System</h1><div class="sub">iGPU / Quick Sync, Jellyfin transcodes, memory and Docker containers</div></div></div>
+  <div class="status">
+    <span class="pill"><span id="udot" class="dot"></span><span id="utxt">—</span></span>
+  </div>
+</header>
+<nav class="anav" aria-label="Analytics">
+  <a href="../analytics/">Analytics</a>
+  <a href="../temp/">Temperature</a>
+  <a href="../usage/">Data usage</a>
+  <a href="../bandwidth/">Bandwidth</a>
+  <a href="../power/">Electricity</a>
+  <a href="../storage/">Storage</a>
+  <a href="./" class="on">System</a>
+</nav>
+<div id="err" class="err"></div>
+<section class="cards">
+  <div class="card c7" id="qscard"><div class="k">Quick Sync (video engine)</div><div class="v" id="qs">—</div><div class="s" id="qss">intel_gpu_top · 1 s sample each minute</div><div class="ic">🎞️</div></div>
+  <div class="card c3" id="tccard"><div class="k">Jellyfin</div><div class="v" id="tc">—</div><div class="s" id="tcs">active transcodes</div><div class="ic">🎬</div></div>
+  <div class="card c1"><div class="k">Memory</div><div class="v" id="mem">—</div><div class="s" id="mems">RAM in use</div><div class="ic">🧠</div></div>
+  <div class="card c4" id="dkcard"><div class="k">Containers</div><div class="v" id="dk">—</div><div class="s" id="dks">Docker</div><div class="ic">🐳</div></div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>iGPU engines <span id="gpuwhen">Intel UHD 655</span></h2>
+    <div class="cores" id="engines"></div>
+    <div class="mini" style="margin-top:14px">
+      <div><b id="gfreq">—</b><small>GPU clock</small></div>
+      <div><b id="grc6">—</b><small>idle (RC6)</small></div>
+      <div><b id="gw">—</b><small>iGPU power (RAPL)</small></div>
+      <div><b id="gpkg">—</b><small>CPU package power</small></div>
+    </div>
+    <p class="note" style="margin-top:12px">“Video” is the fixed-function media engine Quick Sync uses for H.264/HEVC decode and encode; “VideoEnhance” does scaling and tone-mapping; “Render/3D” is used by OpenCL tone-mapping and subtitle burn-in. A hardware transcode shows up here; a software transcode shows up as CPU load instead.</p>
+  </div>
+  <div class="panel">
+    <h2>Jellyfin playback <span id="playwhen">now</span></h2>
+    <div class="cores" id="sessions"></div>
+    <p class="note" style="margin-top:12px" id="medianote"></p>
+  </div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>
+      Last 24 hours
+      <span style="display:flex;align-items:center;gap:10px">
+        <span id="histlabel">1-minute samples</span>
+        <span class="seg">
+          <button type="button" id="r24" class="on">24 hours</button>
+          <button type="button" id="r7d">7 days</button>
+        </span>
+      </span>
+    </h2>
+    <div class="chartbox"><canvas id="hist"></canvas></div>
+  </div>
+  <div class="panel">
+    <h2>Docker containers <span id="dkwhen">docker ps</span></h2>
+    <div class="flags" id="containers"></div>
+    <div class="mini" style="margin-top:14px">
+      <div><b id="memc">—</b><small>cache / buffers</small></div>
+      <div><b id="swap">—</b><small>swap used</small></div>
+      <div><b id="load">—</b><small>load 1 · 5 · 15 min</small></div>
+      <div><b id="uptime">—</b><small>Beelink uptime</small></div>
+    </div>
+  </div>
+</section>
+<footer>
+  <div id="ver">Collected every minute on the Beelink and published here every 10 minutes.</div>
+  <div>Read-only public stats: no usernames, titles, IP addresses or keys are published — only the playing device/app type.</div>
+</footer>
+</div>
+<script>window.STATS_PATHS=['../analytics/stats.json','../temp/stats.json'];</script>
+<script src="../assets/dashboard.js"></script>
+<script>
+let latest=null, range='24h';
+const pct=v=>v==null?'—':(Math.round(v*10)/10)+'%';
+function bar(label,v,extra){
+  const w=v==null?0:Math.max(0,Math.min(100,v));
+  return `<div class="core"><span class="n" style="width:auto;min-width:118px">${label}</span><div class="track"><div class="fill ${w>=80?'busy':''}" style="width:${w}%"></div></div><span class="pct">${extra??pct(v)}</span></div>`;
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function drawHist(d){
+  const key=range==='7d'?'history_7d':'history_24h';
+  const H=d[key]||[];
+  histlabel.textContent=range==='7d'?'10-minute averages':'1-minute samples';
+  const labels=H.map(h=>{const dt=new Date(h.t*1000);return range==='7d'?dt.toLocaleString('en-US',{...tzOpt,weekday:'short',hour:'numeric',minute:'2-digit'}):dt.toLocaleTimeString('en-US',{...tzOpt,hour:'numeric',minute:'2-digit'});});
+  draw('hist',{type:'line',data:{labels,datasets:[
+    {label:'Quick Sync video %',data:H.map(h=>h.gpu_video??null),borderColor:'#a855f7',backgroundColor:'#a855f722',fill:true,tension:.25,pointRadius:0,borderWidth:2,yAxisID:'y'},
+    {label:'Render/3D %',data:H.map(h=>h.gpu_render??null),borderColor:'#38bdf8',backgroundColor:'transparent',tension:.25,pointRadius:0,borderWidth:1.5,yAxisID:'y'},
+    {label:'RAM %',data:H.map(h=>h.mem_pct??null),borderColor:'#22c55e',backgroundColor:'transparent',tension:.25,pointRadius:0,borderWidth:1.5,borderDash:[4,4],yAxisID:'y'},
+    {label:'Transcodes',data:H.map(h=>h.transcodes??null),borderColor:'#f59e0b',backgroundColor:'transparent',stepped:true,pointRadius:0,borderWidth:1.5,yAxisID:'y2'}
+  ]},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{labels:{boxWidth:10,boxHeight:10}}},
+    scales:{x:{grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},
+      y:{min:0,max:100,ticks:{callback:v=>v+'%'}},
+      y2:{position:'right',min:0,suggestedMax:3,grid:{drawOnChartArea:false},ticks:{stepSize:1},title:{display:true,text:'transcodes'}}}}});
+}
+function render(d){
+  setUpdated(d);
+  const hw=d.hardware||{}, g=hw.gpu, md=d.media||{}, mem=hw.memory||{}, c=d.cpu||{}, rapl=hw.rapl||{};
+  if(g){
+    qs.textContent=pct(g.video_busy);
+    qss.textContent=(g.video_busy>0.5?'encoding/decoding now':'idle')+' · '+(g.freq_mhz==null?'':Math.round(g.freq_mhz)+' MHz');
+    qscard.className='card '+(g.video_busy>0.5?'c3':'c7');
+    engines.innerHTML=[['Video (Quick Sync)',g.video_busy],['VideoEnhance',g.video_enhance_busy],['Render/3D',g.render_busy],['Blitter',g.blitter_busy]].map(([l,v])=>bar(l,v)).join('');
+    gfreq.textContent=g.freq_mhz==null?'—':Math.round(g.freq_mhz)+' MHz';
+    grc6.textContent=pct(g.rc6_pct);
+    gw.textContent=g.gpu_w==null?'—':g.gpu_w.toFixed(2)+' W';
+  }else{
+    qs.textContent='—';qss.textContent='iGPU sample unavailable (root helper not running?)';
+    engines.innerHTML='<p class="note">No fresh intel_gpu_top sample.</p>';
+  }
+  gpkg.textContent=rapl.package_w==null?'—':rapl.package_w.toFixed(1)+' W';
+  const n=md.transcoding||0;
+  tc.textContent=n+' transcode'+(n===1?'':'s');
+  tcs.textContent=`${md.playing||0} playing · ${md.direct||0} direct`+(md.bitrate_total?` · ${fmtBps(md.bitrate_total)}`:'');
+  tccard.className='card '+(n>0?'c2':'c3');
+  const items=md.items||[];
+  sessions.innerHTML=items.length?items.map(x=>{
+    const label=esc(x.client||'Player');
+    const how=x.transcode?('Transcode'+(x.reasons&&x.reasons.length?' · '+esc(x.reasons.slice(0,2).join(', ')):'')):esc(x.method||'Direct');
+    const extra=[x.height?x.height+'p':null,x.bitrate?fmtBps(x.bitrate):null,x.paused?'paused':null,x.path&&x.path!=='unknown'?esc(x.path):null].filter(Boolean).join(' · ');
+    return `<div class="flag ${x.transcode?'was':''}"><span class="lab">${label} — ${how}</span><span class="val">${extra||'—'}</span></div>`;
+  }).join(''):'<p class="note">Nothing is playing right now.</p>';
+  medianote.textContent=(md.note||'')+(md.hw_accel?' Hardware acceleration: '+md.hw_accel+'.':'');
+
+  document.getElementById('mem').textContent=mem.used_pct==null?'—':mem.used_pct.toFixed(0)+'%';
+  mems.textContent=mem.total?fmtB(mem.used)+' of '+fmtB(mem.total):'RAM in use';
+  memc.textContent=fmtB(mem.cached);
+  swap.textContent=mem.swap_total?fmtB(mem.swap_used)+' / '+fmtB(mem.swap_total):'none';
+  load.textContent=`${c.load1??'—'} · ${c.load5??'—'} · ${c.load15??'—'}`;
+  uptime.textContent=dur(d.uptime_s);
+  const dkr=hw.docker||[];
+  const up=dkr.filter(x=>x.state==='running').length;
+  dk.textContent=dkr.length?up+' / '+dkr.length:'—';
+  const bad=dkr.filter(x=>x.state!=='running'||x.healthy===false);
+  dks.textContent=dkr.length?(bad.length?bad.length+' need attention':'all running'):'Docker status unavailable';
+  dkcard.className='card '+(bad.length?'c2':'c4');
+  containers.innerHTML=dkr.map(x=>{
+    const cls=x.state!=='running'||x.healthy===false?'on':'';
+    return `<div class="flag ${cls}"><span class="lab">${esc(x.name)}</span><span class="val">${esc(x.status||x.state)}</span></div>`;
+  }).join('');
+  ver.textContent=`Host ${d.host||'Beelink SEi'} · ${hw.cpu_model||''}`;
+  drawHist(d);
+}
+async function tick(){try{const d=await loadStats();latest=d;clearErr();render(d);}catch(e){bindErr(e);}}
+r24.onclick=()=>{range='24h';r24.classList.add('on');r7d.classList.remove('on');if(latest)drawHist(latest)};
+r7d.onclick=()=>{range='7d';r7d.classList.add('on');r24.classList.remove('on');if(latest)drawHist(latest)};
+tick();setInterval(tick,60000);
+</script>
+</body>
+</html>

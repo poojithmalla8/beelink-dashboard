@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beelink · Data usage</title>
+<meta name="description" content="Network data used by the home Beelink SEi mini PC, by day, month and interface.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌐</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/dashboard.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="logo usage">🌐</div><div><h1>Data usage</h1><div class="sub">Bytes in and out of the Beelink · Wi-Fi (wlp3s0), Ethernet (enp1s0) and Tailscale / Funnel</div></div></div>
+  <div class="status">
+    <span class="pill"><span id="rdot" class="dot on"></span><span id="rtxt">—</span></span>
+    <span class="pill"><span id="udot" class="dot"></span><span id="utxt">—</span></span>
+  </div>
+</header>
+<nav class="anav" aria-label="Analytics">
+  <a href="../analytics/">Analytics</a>
+  <a href="../temp/">Temperature</a>
+  <a href="./" class="on">Data usage</a>
+  <a href="../bandwidth/">Bandwidth</a>
+  <a href="../power/">Electricity</a>
+  <a href="../storage/">Storage</a>
+  <a href="../system/">System</a>
+</nav>
+<div id="err" class="err"></div>
+<section class="cards">
+  <div class="card c1"><div class="k">Downloaded today</div><div class="v" id="rxd">—</div><div class="s" id="rxds">on Wi-Fi / Ethernet</div><div class="ic">⬇️</div></div>
+  <div class="card c5"><div class="k">Uploaded today</div><div class="v" id="txd">—</div><div class="s" id="txds">on Wi-Fi / Ethernet</div><div class="ic">⬆️</div></div>
+  <div class="card c6"><div class="k">This month</div><div class="v" id="mon">—</div><div class="s" id="mons">down + up</div><div class="ic">📅</div></div>
+  <div class="card c4"><div class="k">Current rate</div><div class="v" id="rate">—</div><div class="s" id="rates">over the last sample</div><div class="ic">📡</div></div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>
+      Traffic history
+      <span style="display:flex;align-items:center;gap:10px">
+        <span id="histlabel">1-minute samples</span>
+        <span class="seg">
+          <button type="button" id="r24" class="on">24 hours</button>
+          <button type="button" id="r7d">7 days</button>
+        </span>
+      </span>
+    </h2>
+    <div class="chartbox"><canvas id="hist"></canvas></div>
+    <div class="legend">
+      <span><i class="sw" style="background:#06b6d4"></i>Downloaded</span>
+      <span><i class="sw" style="background:#a855f7"></i>Uploaded</span>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>By interface <span>today</span></h2>
+    <div class="cores" id="ifaces"></div>
+    <p class="note" style="margin-top:14px" id="ifnote"></p>
+  </div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>Tailscale &amp; Funnel <span>public / remote traffic</span></h2>
+    <div class="mini" id="tsmini"></div>
+    <p class="note" style="margin-top:14px" id="tsnote"></p>
+  </div>
+  <div class="panel">
+    <h2>Daily totals <span>last 30 days</span></h2>
+    <div class="chartbox sm"><canvas id="daily"></canvas></div>
+  </div>
+</section>
+<footer>
+  <div>Totals are counted from <span style="font-family:'JetBrains Mono',monospace">/sys/class/net</span> on the Beelink. There is no paid traffic monitor — these are the kernel's own interface counters, sampled every minute.</div>
+  <div>Read-only public stats: no client IPs, hostnames or visited sites are published.</div>
+</footer>
+</div>
+<script>window.STATS_PATHS=['../analytics/stats.json','../temp/stats.json'];</script>
+<script src="../assets/dashboard.js"></script>
+<script>
+let latest=null, range='24h';
+function ifaceRow(name, rx, tx, max){
+  const tot=(rx||0)+(tx||0);
+  const w=max?Math.max(1,tot/max*100):0;
+  return `<div class="core"><span class="n">${name}</span><div class="track"><div class="fill" style="width:${w}%"></div></div><span class="pct">${fmtB(rx)} ↓<br>${fmtB(tx)} ↑</span></div>`;
+}
+function drawHist(d){
+  const key=range==='7d'?'history_7d':'history_24h';
+  const H=d[key]||[];
+  histlabel.textContent=range==='7d'?'10-minute totals':'1-minute totals';
+  const labels=H.map(h=>{
+    const dt=new Date(h.t*1000);
+    return range==='7d'
+      ?dt.toLocaleString('en-US',{...tzOpt,weekday:'short',hour:'numeric',minute:'2-digit'})
+      :dt.toLocaleTimeString('en-US',{...tzOpt,hour:'numeric',minute:'2-digit'});
+  });
+  draw('hist',{type:'bar',data:{labels,datasets:[
+    {label:'Downloaded',data:H.map(h=>h.rx||0),backgroundColor:'#06b6d4',borderRadius:2,stack:'t'},
+    {label:'Uploaded',data:H.map(h=>h.tx||0),backgroundColor:'#a855f7',borderRadius:2,stack:'t'}
+  ]},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{labels:{boxWidth:10,boxHeight:10}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtB(c.parsed.y)}}},
+    scales:{x:{stacked:true,grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},
+      y:{stacked:true,beginAtZero:true,ticks:{callback:v=>fmtB(v)}}}}});
+}
+function drawDaily(d){
+  const D=d.daily||[];
+  draw('daily',{type:'bar',data:{labels:D.map(x=>x.date?x.date.slice(5):''),datasets:[
+    {label:'Down',data:D.map(x=>x.rx||0),backgroundColor:'#06b6d4',borderRadius:3,stack:'d'},
+    {label:'Up',data:D.map(x=>x.tx||0),backgroundColor:'#a855f7',borderRadius:3,stack:'d'}
+  ]},options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtB(c.parsed.y)}}},
+    scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{callback:v=>fmtB(v),maxTicksLimit:4}}}}});
+}
+async function render(){
+  try{
+    const d=await loadStats();latest=d;clearErr();setUpdated(d);
+    const n=d.network||{}, t=n.today||{}, m=n.month||{}, r=n.rates||{};
+    rxd.textContent=fmtB(t.rx); txd.textContent=fmtB(t.tx);
+    rxds.textContent=t.date?('physical NICs · '+t.date):'physical NICs (wlp3s0 + enp1s0)';
+    txds.textContent='physical NICs (Wi-Fi wlp3s0 + Ethernet enp1s0)';
+    mon.textContent=fmtB((m.rx||0)+(m.tx||0));
+    mons.textContent=`${fmtB(m.rx)} down · ${fmtB(m.tx)} up`;
+    const down=r.rx_bps, up=r.tx_bps;
+    rate.textContent=(down==null&&up==null)?'—':fmtBps((down||0)+(up||0));
+    rates.textContent=`${fmtBps(down)} down · ${fmtBps(up)} up`;
+    rtxt.textContent=rate.textContent==='—'?'Waiting for a sample':rate.textContent+' now';
+    const ifaces={...(t.interfaces||{})};
+    // Ensure watched names appear even if today is still zero
+    ['wlp3s0','enp1s0','tailscale0'].forEach(name=>{if(!ifaces[name])ifaces[name]={rx:0,tx:0};});
+    const max=Math.max(1,...Object.values(ifaces).map(v=>(v.rx||0)+(v.tx||0)));
+    document.getElementById('ifaces').innerHTML=Object.keys(ifaces).map(name=>ifaceRow(name,ifaces[name].rx,ifaces[name].tx,max)).join('');
+    document.getElementById('ifnote').textContent=n.note||'';
+    const ts=n.tailscale||{};
+    const iface=ts.interface_today||{};
+    const peer=ts.peer_bytes_today||{};
+    const serve=ts.serve_or_funnel_today||{};
+    const pin=ts.paths_today?.inbound||{};
+    const pout=ts.paths_today?.outbound||{};
+    document.getElementById('tsmini').innerHTML=`
+      <div><b>${fmtB((iface.rx||0)+(iface.tx||0))}</b><small>tailscale0 today (overlay)</small></div>
+      <div><b>${fmtB((peer.rx||0)+(peer.tx||0))}</b><small>Tailscale peer path today (DERP + direct)</small></div>
+      <div><b>${fmtB(pin.derp||0)} ↓ / ${fmtB(pout.derp||0)} ↑</b><small>via DERP relays today — typical for Funnel</small></div>
+      <div><b>${fmtB((serve.rx||0)+(serve.tx||0))}</b><small>Serve/Funnel counter today (often 0; Tailscale may not fill this)</small></div>`;
+    document.getElementById('tsnote').textContent=ts.funnel_note||'';
+    drawHist(d);drawDaily(d);
+  }catch(e){bindErr(e);}
+}
+r24.onclick=()=>{range='24h';r24.classList.add('on');r7d.classList.remove('on');if(latest)drawHist(latest)};
+r7d.onclick=()=>{range='7d';r7d.classList.add('on');r24.classList.remove('on');if(latest)drawHist(latest)};
+render();setInterval(render,60000);
+</script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beelink · CPU Temperature</title>
+<meta name="description" content="Live, read-only CPU temperature and throttling stats from the home Beelink SEi mini PC.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌡️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/dashboard.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="logo">🌡️</div><div><h1>Beelink Temperature</h1><div class="sub">Intel i5-8279U · read-only CPU, NVMe and drive temperatures, clock and throttling</div></div></div>
+  <div class="status">
+    <span class="pill"><span id="bdot" class="dot"></span><span id="btxt">Loading…</span></span>
+    <span class="pill" title="Stats are pushed from the Beelink every 10 minutes"><span id="udot" class="dot"></span><span id="utxt">—</span></span>
+  </div>
+</header>
+<nav class="anav" aria-label="Analytics">
+  <a href="../analytics/">Analytics</a>
+  <a href="./" class="on">Temperature</a>
+  <a href="../usage/">Data usage</a>
+  <a href="../bandwidth/">Bandwidth</a>
+  <a href="../power/">Electricity</a>
+  <a href="../storage/">Storage</a>
+  <a href="../system/">System</a>
+</nav>
+<div id="err" class="err"></div>
+<section class="cards">
+  <div class="card c4" id="tempcard"><div class="k">CPU temperature</div><div class="v" id="temp">—</div><div class="s" id="temps">CPU package (coretemp)</div><div class="ic">🌡️</div></div>
+  <div class="card c1"><div class="k">CPU clock</div><div class="v" id="clock">—</div><div class="s" id="clocks">average of 8 threads · turbo to 4.1 GHz</div><div class="ic">⚡</div></div>
+  <div class="card c5"><div class="k">CPU utilization</div><div class="v" id="util">—</div><div class="s" id="loads">load average —</div><div class="ic">📊</div></div>
+  <div class="card c4" id="thrcard"><div class="k">Throttling</div><div class="v" id="thr">—</div><div class="s" id="thrs">kernel thermal-throttle counters</div><div class="ic">🛡️</div></div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>
+      Temperature history
+      <span style="display:flex;align-items:center;gap:10px">
+        <span id="histlabel">1-minute samples</span>
+        <span class="seg" role="tablist">
+          <button type="button" id="r24" class="on">24 hours</button>
+          <button type="button" id="r7d">7 days</button>
+        </span>
+      </span>
+    </h2>
+    <div class="chartbox"><canvas id="hist"></canvas></div>
+    <div class="legend">
+      <span><i class="sw" style="background:#22c55e"></i>Under 70°C</span>
+      <span><i class="sw" style="background:#f59e0b"></i>70–85°C</span>
+      <span><i class="sw" style="background:#ef4444"></i>Above 85°C (TjMax 100°C; throttling starts near it)</span>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>CPU load per core <span>since the last sample</span></h2>
+    <div class="cores" id="cores"><div style="color:var(--muted);font-size:13px;padding:20px 0;text-align:center">Waiting for the first sample…</div></div>
+  </div>
+</section>
+<section class="grid">
+  <div class="panel">
+    <h2>Sensors <span id="thraw">—</span></h2>
+    <div class="flags" id="flags"></div>
+    <p class="note" style="margin-top:12px">CPU, chipset, board and Wi-Fi from hwmon (lm-sensors). NVMe from its Composite sensor. USB drives from SMART (smartctl, refreshed every 15 minutes by the root helper).</p>
+  </div>
+  <div class="panel">
+    <h2>At a glance</h2>
+    <div class="mini">
+      <div><b id="max24">—</b><small>max temp, 24 hours</small></div>
+      <div><b id="min24">—</b><small>min temp, 24 hours</small></div>
+      <div><b id="max7">—</b><small>max temp, 7 days</small></div>
+      <div><b id="uptime">—</b><small>Beelink uptime</small></div>
+    </div>
+  </div>
+</section>
+<footer>
+  <div id="ver">Stats are collected every minute on the Beelink and published here every 10 minutes.</div>
+  <div>Alerts go out if the CPU package stays at 90°C or above, the CPU thermal-throttles, or the NVMe passes 70°C, for two checks in a row. Recovery notice below 80°C.</div>
+  <div>Read-only public stats: no passwords, personal files or local network details are published.</div>
+</footer>
+</div>
+<script>window.STATS_PATHS=['../analytics/stats.json','stats.json'];</script>
+<script src="../assets/dashboard.js"></script>
+<script>
+let latest=null, range='24h';
+function band(t){if(t==null)return'unknown';if(t>85)return'hot';if(t>=70)return'warm';return'cool'}
+function drawHist(d){
+  const key=range==='7d'?'history_7d':'history_24h';
+  const H=d[key]||[];
+  histlabel.textContent=range==='7d'?'10-minute averages':'1-minute samples';
+  const labels=H.map(h=>{
+    const dt=new Date(h.t*1000);
+    return range==='7d'
+      ?dt.toLocaleString('en-US',{...tzOpt,weekday:'short',hour:'numeric',minute:'2-digit'})
+      :dt.toLocaleTimeString('en-US',{...tzOpt,hour:'numeric',minute:'2-digit'});
+  });
+  draw('hist',{type:'line',data:{labels,datasets:[
+    {label:'CPU temp (°C)',data:H.map(h=>h.temp_c),borderColor:'#f59e0b',backgroundColor:'#f59e0b22',fill:true,tension:.25,pointRadius:0,borderWidth:2,yAxisID:'y',
+      segment:{borderColor:ctx=>tempColor(ctx.p1.parsed.y)}},
+    {label:'CPU util (%)',data:H.map(h=>h.util_pct),borderColor:'#3b82f688',backgroundColor:'transparent',fill:false,tension:.25,pointRadius:0,borderWidth:1.5,borderDash:[4,4],yAxisID:'y2'}
+  ]},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{labels:{boxWidth:10,boxHeight:10}}},
+    scales:{
+      x:{grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},
+      y:{min:25,max:100,title:{display:true,text:'°C'},ticks:{callback:v=>v+'°'}},
+      y2:{position:'right',min:0,max:100,grid:{drawOnChartArea:false},title:{display:true,text:'CPU %'},ticks:{callback:v=>v+'%'}}
+    }}});
+}
+function render(d){
+  const c=d.cpu||{}, t=c.temp_c, thr=d.throttle||{}, ex=d.extrema||{};
+  temp.textContent=t==null?'—':t.toFixed(1)+'°C';
+  const b=band(t);
+  tempcard.className='card '+(b==='hot'?'c2':b==='warm'?'c3':'c4');
+  temps.textContent=b==='hot'?'above 85°C — check the fan / airflow':b==='warm'?'in the 70–85°C range':'CPU package · under 70°C';
+  clock.textContent=c.clock_mhz==null?'—':(c.clock_mhz>=1000?(c.clock_mhz/1000).toFixed(2)+' GHz':Math.round(c.clock_mhz)+' MHz');
+  const hw=d.hardware||{}, mxm=hw.clock&&hw.clock.max_mhz;
+  clocks.textContent=c.clock_mhz==null?'CPU clock':'avg of 8 threads'+(mxm?' · max '+(mxm/1000).toFixed(1)+' GHz':'');
+  util.textContent=c.util_pct==null?'—':c.util_pct+'%';
+  loads.textContent=`load ${c.load1??'—'} · ${c.load5??'—'} · ${c.load15??'—'}`;
+  const active=!!thr.active;
+  const occurred=thr.throttled_occurred;
+  document.getElementById('thr').textContent=active?'Active':occurred?'Earlier':'Clear';
+  thrcard.className='card '+(active?'c2':occurred?'c3':'c4');
+  thrs.textContent=active?'thermal throttle events in the last minute':occurred?`${thr.package_count||0} package / ${thr.core_count||0} core events since boot`:'no thermal throttle events since boot';
+  const status=active?'Throttling now':(b==='hot'?'Running hot':b==='warm'?'Warm, not throttling':'Cool');
+  bdot.className='dot '+(active||b==='hot'?'off':b==='warm'?'warn':'on');
+  btxt.textContent=status;
+  setUpdated(d);
+  max24.textContent=ex.temp_max_24h==null?'—':ex.temp_max_24h.toFixed(1)+'°C';
+  min24.textContent=ex.temp_min_24h==null?'—':ex.temp_min_24h.toFixed(1)+'°C';
+  max7.textContent=ex.temp_max_7d==null?'—':ex.temp_max_7d.toFixed(1)+'°C';
+  uptime.textContent=dur(d.uptime_s);
+  document.getElementById('thraw').textContent=hw.priv_fresh?'SMART + RAPL fresh':'hwmon only';
+  const T=(hw.temps)||{}, fmtT=v=>v==null?'—':v.toFixed(1)+'°C', cls=v=>v==null?'':v>85?'on':v>=70?'was':'';
+  const rows=[['CPU package',T.package_c]];
+  (T.cores||[]).forEach(x=>rows.push([x.label,x.temp_c]));
+  rows.push(['NVMe SSD',T.nvme_c],['Chipset (PCH)',T.pch_c],['Board (ACPI)',T.board_c],['Wi-Fi card',T.wifi_c]);
+  (hw.drives||[]).filter(x=>x.protocol!=='NVMe').forEach(x=>rows.push([(x.model||x.device||'USB drive')+(x.healthy===false?' ⚠ SMART':''),x.temp_c]));
+  document.getElementById('flags').innerHTML=rows.map(([lab,v])=>`<div class="flag ${cls(v)}"><span class="lab">${lab}</span><span class="val">${fmtT(v)}</span></div>`).join('');
+  const cores=c.cores||[];
+  document.getElementById('cores').innerHTML=cores.length?cores.map(core=>{
+    const p=core.util_pct; const w=p==null?0:p;
+    return `<div class="core"><span class="n">Core ${core.id}</span><div class="track"><div class="fill ${w>=80?'busy':''}" style="width:${w}%"></div></div><span class="pct">${p==null?'—':p+'%'}</span></div>`;
+  }).join(''):'<div style="color:var(--muted);font-size:13px;padding:20px 0;text-align:center">Per-core figures appear after the second sample.</div>';
+  ver.textContent=`Host ${d.host||'Beelink SEi'} · refreshes every 10 minutes · alerts fire at ${d.thresholds?.alert??90}°C`;
+  drawHist(d);
+}
+async function tick(){
+  try{const d=await loadStats();latest=d;clearErr();render(d);}catch(e){bindErr(e);}
+}
+r24.onclick=()=>{range='24h';r24.classList.add('on');r7d.classList.remove('on');if(latest)drawHist(latest)};
+r7d.onclick=()=>{range='7d';r7d.classList.add('on');r24.classList.remove('on');if(latest)drawHist(latest)};
+tick();setInterval(tick,60000);
+</script>
+</body>
+</html>
